@@ -20,6 +20,7 @@ namespace AshPro.Api.Options
     {
         public const string PasswordKey = "Database:Password";
         public const string PasswordEnvironmentVariable = "Database__Password";
+        public const string SearchPath = "ashpro,extensions,public";
     }
 
     public sealed class AuthCookieOptions

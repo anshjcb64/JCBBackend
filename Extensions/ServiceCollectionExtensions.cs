@@ -19,7 +19,6 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
-using Npgsql;
 
 namespace AshPro.Api.Extensions
 {
@@ -60,18 +59,8 @@ namespace AshPro.Api.Extensions
 
             // The committed connection string carries no password; it is supplied separately as a secret
             // (Database__Password on the host), so it is never stored in source control.
-            var builder = new NpgsqlConnectionStringBuilder(configured);
-            var password = configuration[DatabaseOptions.PasswordKey];
-            if (!string.IsNullOrEmpty(password))
-            {
-                builder.Password = password;
-            }
-            if (!environment.IsDevelopment() && string.IsNullOrEmpty(builder.Password))
-            {
-                throw new InvalidOperationException(
-                    $"The database password is missing. Set the {DatabaseOptions.PasswordEnvironmentVariable} environment variable.");
-            }
-            var connectionString = builder.ConnectionString;
+            var connectionString = DatabaseConnection.Build(
+                configured, configuration[DatabaseOptions.PasswordKey], requirePassword: !environment.IsDevelopment());
 
             services.AddScoped<AuditStampInterceptor>();
             services.AddDbContext<AppDbContext>((sp, options) => options
