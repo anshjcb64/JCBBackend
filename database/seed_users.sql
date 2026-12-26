@@ -21,8 +21,7 @@ BEGIN
         SELECT btrim(v.email) AS email, btrim(v.full_name) AS full_name, v.phone, v.role_code, v.plain_password
         FROM (VALUES
             --  email                          full name              phone  role           password
-            ('anshr9311@gmail.com', 'Ansh Rajpoot', NULL, 'SUPER_ADMIN', 'Anshsweety@23'),
-            ('anshjcb64@gmail.com',  'JCB Admin',   NULL, 'ADMIN',       'Ansh@JCB@23')
+            
         ) AS v(email, full_name, phone, role_code, plain_password)
     LOOP
         IF u.email LIKE '<%' OR u.full_name LIKE '<%' OR u.plain_password LIKE '<%' THEN
