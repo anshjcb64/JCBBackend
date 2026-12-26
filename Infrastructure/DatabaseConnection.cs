@@ -40,7 +40,7 @@ namespace AshPro.Api.Infrastructure
                     ? FromUri(value)
                     : new NpgsqlConnectionStringBuilder(value);
             }
-            catch (Exception ex) when (ex is ArgumentException or UriFormatException or FormatException)
+            catch (Exception ex) when (ex is ArgumentException or FormatException)
             {
                 throw new InvalidOperationException(
                     "ConnectionStrings:Supabase is not a valid connection string. Use 'Host=...;Port=5432;Database=postgres;Username=...;SSL Mode=Require' " +
@@ -49,32 +49,75 @@ namespace AshPro.Api.Infrastructure
             }
         }
 
+        /// <summary>
+        /// Parses postgresql://user:password@host:port/database?sslmode=... by hand instead of System.Uri,
+        /// because pasted passwords often contain unencoded '@', ':', '/', '#' or '?' that System.Uri rejects.
+        /// The host part is everything after the LAST '@'; the password is everything after the first ':' of
+        /// the user part. Percent-encoded passwords are decoded as well.
+        /// </summary>
         private static NpgsqlConnectionStringBuilder FromUri(string value)
         {
-            var uri = new Uri(value);
-            var builder = new NpgsqlConnectionStringBuilder
+            var rest = value[(value.IndexOf("://", StringComparison.Ordinal) + 3)..];
+            var at = rest.LastIndexOf('@');
+            if (at <= 0)
             {
-                Host = uri.Host,
-                Port = uri.IsDefaultPort || uri.Port <= 0 ? 5432 : uri.Port,
-                Database = Uri.UnescapeDataString(uri.AbsolutePath.TrimStart('/')) is { Length: > 0 } db ? db : "postgres",
-            };
+                throw new FormatException("The URI has no user part (user@host).");
+            }
+            var userInfo = rest[..at];
+            var location = rest[(at + 1)..];
 
-            var userInfo = uri.UserInfo.Split(':', 2);
-            builder.Username = Uri.UnescapeDataString(userInfo[0]);
-            if (userInfo.Length == 2)
+            var query = string.Empty;
+            var queryStart = location.IndexOf('?');
+            if (queryStart >= 0)
             {
-                builder.Password = Uri.UnescapeDataString(userInfo[1]);
+                query = location[(queryStart + 1)..];
+                location = location[..queryStart];
+            }
+            var database = string.Empty;
+            var slash = location.IndexOf('/');
+            if (slash >= 0)
+            {
+                database = Uri.UnescapeDataString(location[(slash + 1)..]);
+                location = location[..slash];
+            }
+            var host = location;
+            var port = 5432;
+            var colon = location.LastIndexOf(':');
+            if (colon >= 0 && !location.EndsWith(']'))
+            {
+                host = location[..colon];
+                if (!int.TryParse(location[(colon + 1)..], out port) || port is <= 0 or > 65535)
+                {
+                    throw new FormatException("The URI port is not a number.");
+                }
+            }
+            if (string.IsNullOrWhiteSpace(host))
+            {
+                throw new FormatException("The URI has no host.");
             }
 
-            var sslMode = QueryValue(uri, "sslmode");
+            var separator = userInfo.IndexOf(':');
+            var builder = new NpgsqlConnectionStringBuilder
+            {
+                Host = host.Trim('[', ']'),
+                Port = port,
+                Database = database.Length > 0 ? database : "postgres",
+                Username = Uri.UnescapeDataString(separator >= 0 ? userInfo[..separator] : userInfo),
+            };
+            if (separator >= 0)
+            {
+                builder.Password = Uri.UnescapeDataString(userInfo[(separator + 1)..]);
+            }
+
+            var sslMode = QueryValue(query, "sslmode");
             builder.SslMode = sslMode is not null && Enum.TryParse<SslMode>(sslMode.Replace("-", ""), true, out var mode)
                 ? mode
                 : IsLocal(builder.Host) ? SslMode.Prefer : SslMode.Require;
             return builder;
         }
 
-        private static string? QueryValue(Uri uri, string key) =>
-            uri.Query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries)
+        private static string? QueryValue(string query, string key) =>
+            query.Split('&', StringSplitOptions.RemoveEmptyEntries)
                 .Select(pair => pair.Split('=', 2))
                 .Where(pair => pair.Length == 2 && pair[0].Equals(key, StringComparison.OrdinalIgnoreCase))
                 .Select(pair => Uri.UnescapeDataString(pair[1]))
