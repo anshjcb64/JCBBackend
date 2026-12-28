@@ -78,18 +78,26 @@ namespace AshPro.Api.Services.Finance
                 .Select(g => new { g.Key, Amount = g.Sum(p => p.Transaction.Amount) })
                 .ToDictionaryAsync(x => x.Key, x => x.Amount);
 
+            var trips = await _db.Set<TripBillingView>()
+                .Where(t => !t.IsCancelled && t.TripDate >= from && t.TripDate <= to && ids.Contains(t.VehicleId))
+                .GroupBy(t => t.VehicleId)
+                .Select(g => new { g.Key, Count = g.Count(), Chakkars = g.Sum(t => (long)t.ChakkarCount), Revenue = g.Sum(t => t.TotalAmount) })
+                .ToDictionaryAsync(x => x.Key);
+
             var rows = list.Select(v =>
             {
                 fuel.TryGetValue(v.VehicleId, out var f);
+                trips.TryGetValue(v.VehicleId, out var t);
                 expenses.TryGetValue(v.VehicleId, out var e);
                 var o = officers.GetValueOrDefault(v.VehicleId);
                 var fuelCost = f?.Cost ?? 0;
                 var expenseAmount = e?.Amount ?? 0;
                 return new VehicleCostDto(v.VehicleId, v.RegistrationNumber, v.VehicleTypeCode, f?.Litres ?? 0, fuelCost, f?.Count ?? 0,
-                    expenseAmount, e?.Count ?? 0, o, fuelCost + expenseAmount + o);
+                    expenseAmount, e?.Count ?? 0, o, fuelCost + expenseAmount + o, t?.Count ?? 0, t?.Chakkars ?? 0, t?.Revenue ?? 0);
             }).ToList();
             return new VehicleCostReportDto(from, to, rows.Sum(r => r.FuelLitres), rows.Sum(r => r.FuelCost), rows.Sum(r => r.ExpenseAmount),
-                rows.Sum(r => r.OfficerPayments), rows.Sum(r => r.Total), rows);
+                rows.Sum(r => r.OfficerPayments), rows.Sum(r => r.Total), rows.Sum(r => r.TripCount), rows.Sum(r => r.Chakkars),
+                rows.Sum(r => r.Revenue), rows);
         }
 
         public async Task<OfficerReportDto> GetOfficerPaymentsAsync(OfficerReportQuery q)

@@ -42,7 +42,7 @@ namespace AshPro.Api.Services.Clients
                 s.DistanceKm, s.ContractTypeCode, s.TargetChakkar, s.SiteStatusCode, s.Notes, p.CompletedChakkar, p.RemainingChakkar,
                 p.ProgressPercent, p.TotalRevenue, p.CurrentRate);
 
-        public Task<PagedResult<SiteDto>> GetAllAsync(SiteListQuery query)
+        public async Task<PagedResult<SiteDto>> GetAllAsync(SiteListQuery query)
         {
             var sites = _db.Set<Site>().AsNoTracking().Active();
             if (query.CustomerId.HasValue) sites = sites.Where(s => s.CustomerId == query.CustomerId);
@@ -56,7 +56,21 @@ namespace AshPro.Api.Services.Clients
             {
                 sites = sites.Where(s => EF.Functions.ILike(s.SiteName, p) || EF.Functions.ILike(s.Location!, p) || EF.Functions.ILike(s.Customer!.ContactName, p));
             }
-            return Project(sites.OrderBy(s => s.SiteName)).ToPagedResultAsync(query);
+            var page = await Project(sites.OrderBy(s => s.SiteName)).ToPagedResultAsync(query);
+            if (query.From == null && query.To == null) return page;
+
+            // Activity in the requested period (non-cancelled trips), for the sites on this page only.
+            var ids = page.Items.Select(s => s.Id).ToList();
+            var trips = _db.Set<TripBillingView>().Where(t => !t.IsCancelled && ids.Contains(t.SiteId));
+            if (query.From.HasValue) trips = trips.Where(t => t.TripDate >= query.From);
+            if (query.To.HasValue) trips = trips.Where(t => t.TripDate <= query.To);
+            var activity = await trips.GroupBy(t => t.SiteId)
+                .Select(g => new { g.Key, Chakkars = g.Sum(t => (long)t.ChakkarCount), Revenue = g.Sum(t => t.TotalAmount) })
+                .ToDictionaryAsync(x => x.Key);
+            var items = page.Items.Select(s => activity.TryGetValue(s.Id, out var a)
+                ? s with { PeriodChakkars = a.Chakkars, PeriodRevenue = a.Revenue }
+                : s with { PeriodChakkars = 0, PeriodRevenue = 0 }).ToList();
+            return page with { Items = items };
         }
 
         public Task<SiteDto?> GetByIdAsync(Guid id) =>

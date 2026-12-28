@@ -11,12 +11,14 @@ namespace AshPro.Api.Contracts
         [MaxLength(15), RegularExpression(Formats.Gstin, ErrorMessage = Formats.GstinMessage)] public string? Gstin { get; set; }
         [MaxLength(40)] public string? PaymentTermCode { get; set; }
         [Range(typeof(decimal), "0", "999999999999")] public decimal OpeningBalance { get; set; }
+        /// <summary>Defaults to today when omitted.</summary>
+        public DateOnly? OnboardedOn { get; set; }
         [MaxLength(500)] public string? Notes { get; set; }
     }
 
     public record CustomerDto(
         Guid Id, string ContactName, string? CompanyName, string Mobile, string? BillingAddress, string? Gstin,
-        string? PaymentTermCode, decimal OpeningBalance, string? Notes, decimal TotalBilling, decimal TotalAdvance,
+        string? PaymentTermCode, decimal OpeningBalance, DateOnly OnboardedOn, string? Notes, decimal TotalBilling, decimal TotalAdvance,
         decimal TotalPayment, decimal Outstanding, DateTime CreatedAt);
 
     public record CustomerTotals(decimal Billing, decimal Advances, decimal Payments, decimal Outstanding);
@@ -37,7 +39,8 @@ namespace AshPro.Api.Contracts
     public record CustomerReceiptDto(
         Guid Id, string TransactionTypeCode, Guid CustomerId, string CustomerName, Guid? SiteId, string? SiteName, MoneyDto Money);
 
-    public class SiteListQuery : ListQuery
+    /// <summary>From/To (optional) add each site's chakkars and revenue within that period.</summary>
+    public class SiteListQuery : DateRangeListQuery
     {
         public Guid? CustomerId { get; set; }
         [MaxLength(40)] public string? StatusCode { get; set; }
@@ -67,7 +70,7 @@ namespace AshPro.Api.Contracts
         Guid Id, Guid CustomerId, string CustomerName, string SiteName, string? Location, DateOnly? StartDate,
         DateOnly? ExpectedEndDate, decimal? DistanceKm, string? ContractTypeCode, int TargetChakkar,
         string SiteStatusCode, string? Notes, long CompletedChakkar, long RemainingChakkar, decimal ProgressPercent,
-        decimal TotalRevenue, decimal? CurrentRate);
+        decimal TotalRevenue, decimal? CurrentRate, long? PeriodChakkars = null, decimal? PeriodRevenue = null);
 
     public class CreateSiteRateRequest
     {

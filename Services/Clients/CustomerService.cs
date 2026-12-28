@@ -24,9 +24,11 @@ namespace AshPro.Api.Services.Clients
         private readonly ILookupValidator _lookups;
         private readonly IAuditTrail _audit;
         private readonly IRecordLifecycle _lifecycle;
+        private readonly TimeProvider _clock;
 
-        public CustomerService(AppDbContext db, ILookupValidator lookups, IAuditTrail audit, IRecordLifecycle lifecycle)
+        public CustomerService(AppDbContext db, ILookupValidator lookups, IAuditTrail audit, IRecordLifecycle lifecycle, TimeProvider clock)
         {
+            _clock = clock;
             _db = db;
             _lookups = lookups;
             _audit = audit;
@@ -37,7 +39,7 @@ namespace AshPro.Api.Services.Clients
             from c in customers
             join b in _db.Set<CustomerBalanceView>() on c.CustomerId equals b.CustomerId
             select new CustomerDto(c.CustomerId, c.ContactName, c.CompanyName, c.Mobile, c.BillingAddress, c.Gstin, c.PaymentTermCode,
-                c.OpeningBalance, c.Notes, b.TotalBilling, b.TotalAdvance, b.TotalPayment, b.Outstanding, c.CreatedAt);
+                c.OpeningBalance, c.OnboardedOn, c.Notes, b.TotalBilling, b.TotalAdvance, b.TotalPayment, b.Outstanding, c.CreatedAt);
 
         public async Task<PagedSummaryResult<CustomerDto, CustomerTotals>> GetAllAsync(ListQuery query)
         {
@@ -85,7 +87,7 @@ namespace AshPro.Api.Services.Clients
         public Task ArchiveAsync(Guid id) =>
             _lifecycle.ArchiveAsync<Customer>(id, AuditModules.Customer, c => new { c.ContactName });
 
-        private static void Apply(Customer c, CustomerInput r)
+        private void Apply(Customer c, CustomerInput r)
         {
             c.ContactName = r.ContactName.Trim();
             c.CompanyName = r.CompanyName.TrimOrNull();
@@ -94,6 +96,7 @@ namespace AshPro.Api.Services.Clients
             c.Gstin = r.Gstin.TrimOrNull()?.ToUpperInvariant();
             c.PaymentTermCode = r.PaymentTermCode;
             c.OpeningBalance = r.OpeningBalance;
+            c.OnboardedOn = r.OnboardedOn ?? (c.OnboardedOn == default ? _clock.Today() : c.OnboardedOn);
             c.Notes = r.Notes.TrimOrNull();
         }
     }

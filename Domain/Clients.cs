@@ -10,6 +10,8 @@ namespace AshPro.Api.Domain
         public string? Gstin { get; set; }
         public string? PaymentTermCode { get; set; }
         public decimal OpeningBalance { get; set; }
+        /// <summary>Business date the customer was taken on (defaults to today).</summary>
+        public DateOnly OnboardedOn { get; set; }
         public string? Notes { get; set; }
         public DateTime? DeletedAt { get; set; }
     }

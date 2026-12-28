@@ -18,13 +18,17 @@ namespace AshPro.Api.Contracts
         public Guid? VehicleId { get; set; }
     }
 
-    /// <summary>Costs of one vehicle in the range: fuel, vehicle expenses and money given to officers for it.</summary>
+    /// <summary>
+    /// One vehicle in the range: costs (fuel, vehicle expenses, money given to officers for it) and work
+    /// (non-cancelled trips, chakkars and the revenue they billed).
+    /// </summary>
     public record VehicleCostDto(
         Guid VehicleId, string RegistrationNumber, string VehicleTypeCode,
-        decimal FuelLitres, decimal FuelCost, int FuelEntries, decimal ExpenseAmount, int ExpenseCount, decimal OfficerPayments, decimal Total);
+        decimal FuelLitres, decimal FuelCost, int FuelEntries, decimal ExpenseAmount, int ExpenseCount, decimal OfficerPayments, decimal Total,
+        int TripCount, long Chakkars, decimal Revenue);
     public record VehicleCostReportDto(
         DateOnly From, DateOnly To, decimal FuelLitres, decimal FuelCost, decimal ExpenseAmount, decimal OfficerPayments, decimal Total,
-        IReadOnlyList<VehicleCostDto> Vehicles);
+        int TripCount, long Chakkars, decimal Revenue, IReadOnlyList<VehicleCostDto> Vehicles);
 
     public class DriverAdvanceReportQuery : DateRangeQuery
     {
